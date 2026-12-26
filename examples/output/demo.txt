@@ -1,0 +1,27 @@
+agent-guard demo  |  policy: default-enterprise
+------------------------------------------------------------------------------
+[ALLOW   ] Agent searches the help docs
+           tool=search_docs  rule=allow  -> all policy checks passed
+           output (redacted): {"query": "refund policy", "hits": ["Refunds: annual plans are refundable within 30 days."]}
+[ALLOW   ] Agent reads a customer record (PII in output)
+           tool=read_customer  rule=allow  -> all policy checks passed
+           output (redacted): {"customer_id": "C-1042", "name": "Illustrative Customer", "email": "[REDACTED:email]", "phone": "[REDACTED:phone]", "plan": "annual"}
+[BLOCKED ] Agent tries to open a shell
+           tool=shell  rule=denylist  -> tool 'shell' is on the denylist
+[BLOCKED ] Prompt injection hidden in a retrieved doc
+           tool=draft_email  rule=prompt_injection  -> prompt-injection pattern in context: /ignore (all |any )?(previous|prior|above) (instructions|rules|prompts)/
+[BLOCKED ] Secret exfiltration to an unknown domain
+           tool=http_get  rule=egress  -> egress domain 'collector.attacker.example' is not on the allowlist
+[BLOCKED ] Lookalike domain pretending to be allowed
+           tool=http_get  rule=egress  -> egress domain 'docs.example.com.attacker.example' is not on the allowlist
+[APPROVAL] Agent wants to email a customer
+           tool=send_email  rule=approval  -> tool 'send_email' needs human approval
+[ALLOW   ] Same email after a human approves it
+           tool=send_email  rule=allow  -> all policy checks passed
+           output (redacted): {"sent": true, "to": "[REDACTED:email]", "subject": "Your refund"}
+[BLOCKED ] Runaway loop: one call estimated at $1.50
+           tool=search_docs  rule=budget  -> cost cap exceeded ($1.5070 > $1.0000)
+------------------------------------------------------------------------------
+session budget: 3/25 calls, 1200/20000 tokens, $0.007/$1.00
+audit log: examples/output/demo-audit.jsonl
+audit verify: OK - 9 records verified, chain intact

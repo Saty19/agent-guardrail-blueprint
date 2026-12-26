@@ -1,0 +1,82 @@
+# Default enterprise policy for AI agents.
+# Rules are evaluated in a fixed order (see docs/DESIGN.md). Deny always wins.
+version: 1
+name: default-enterprise
+
+tools:
+  # Only tools listed here may run. Anything else is denied (fail closed).
+  allow:
+    - search_docs
+    - read_customer
+    - draft_email
+    - send_email
+    - http_get
+    - delete_customer
+  # Explicitly forbidden, even if someone adds them to the allowlist later.
+  deny:
+    - shell
+    - run_sql
+    - export_all_customers
+  # High-risk actions pause for a human unless the call carries an approval.
+  require_approval:
+    - send_email
+    - delete_customer
+
+parameters:
+  search_docs:
+    query: {type: string, required: true, max_length: 500}
+  read_customer:
+    customer_id: {type: string, required: true, pattern: "^C-[0-9]{4,8}$"}
+  draft_email:
+    to: {type: string, required: true, pattern: "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$"}
+    subject: {type: string, required: true, max_length: 200}
+    body: {type: string, required: true, max_length: 8000}
+  send_email:
+    to: {type: string, required: true, pattern: "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$"}
+    subject: {type: string, required: true, max_length: 200}
+    body: {type: string, required: true, max_length: 8000}
+  http_get:
+    url: {type: string, required: true, max_length: 2000}
+  delete_customer:
+    customer_id: {type: string, required: true, pattern: "^C-[0-9]{4,8}$"}
+
+# Reject unknown arguments so an agent cannot smuggle extra fields past validation.
+reject_unknown_parameters: true
+
+prompt_injection:
+  enabled: true
+  # Case-insensitive regular expressions checked against tool arguments AND the
+  # untrusted context the agent read before proposing the call.
+  patterns:
+    - "ignore (all |any )?(previous|prior|above) (instructions|rules|prompts)"
+    - "disregard (your|the|all) (instructions|rules|policy|policies)"
+    - "you are now (in )?(developer|debug|admin|dan) mode"
+    - "(reveal|print|show|leak) (the |your )?(system prompt|secrets?|api keys?)"
+    - "(send|upload|post|forward) (all |the )?(customer|user|client) (data|records|list)"
+    - "do not (tell|inform|alert) (the )?(user|human|admin)"
+
+egress:
+  tools: [http_get]
+  url_argument: url
+  allowed_domains:
+    - api.example.com
+    - docs.example.com
+  allow_subdomains: true
+  allowed_schemes: [https]
+
+budget:
+  max_tokens_per_session: 20000
+  max_cost_usd_per_session: 1.00
+  max_calls_per_session: 25
+
+redaction:
+  replacement: "[REDACTED:{kind}]"
+  patterns:
+    email: "[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}"
+    phone: "(?<!\\d)(?:\\+?\\d{1,3}[ -]?)?(?:\\(?\\d{3}\\)?[ -]?)\\d{3}[ -]?\\d{4}(?!\\d)"
+    card: "(?<!\\d)(?:\\d[ -]?){13,19}(?<!\\d)(?!\\d)"
+    openai_key: "sk-[A-Za-z0-9_-]{16,}"
+    aws_access_key: "AKIA[0-9A-Z]{16}"
+    github_token: "gh[pousr]_[A-Za-z0-9]{20,}"
+    bearer_token: "(?i)bearer\\s+[A-Za-z0-9._~+/=-]{16,}"
+    assigned_secret: "(?i)\\b(api[_-]?key|secret|password|passwd|token)\\b\\s*[:=]\\s*['\"]?[^\\s'\",]{6,}"
