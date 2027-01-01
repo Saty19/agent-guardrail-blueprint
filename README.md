@@ -207,6 +207,7 @@ Change one character in the log and verification fails and names the broken reco
 - [Design](docs/DESIGN.md): principles, deterministic vs probabilistic split, failure modes
 - [Security](docs/SECURITY.md): trust boundaries, STRIDE threat model, incident controls
 - [Default policy](policies/default-enterprise.yaml)
+- - [Policies](docs/POLICIES.md): writing your own policy
 - [Changelog](CHANGELOG.md)
 
 ## CI
